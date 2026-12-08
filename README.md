@@ -134,6 +134,12 @@ bamr-retrieval/
 ├── test_hotpotqa_scale.py     # 50-question HotpotQA scale test (50 docs/query)
 ├── data/
 │   └── hotpot_dev_50.json     # 50 validation questions from HotpotQA (distractor split)
+├── research_journal/          # Full research logs, Feynman math guide, & flaw/benchmark archive
+│   ├── README.md
+│   ├── 01_problem_and_constraints.md
+│   ├── 02_evolution_and_flaw_log.md
+│   ├── 03_math_and_feynman_guide.md
+│   └── 04_verified_benchmarks.md
 ├── README.md                  # Architecture, quickstart, and verified benchmarks
 └── .gitignore
 ```
