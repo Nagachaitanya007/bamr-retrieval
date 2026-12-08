@@ -15,15 +15,17 @@ import random
 import time
 from typing import List, Dict, Any, Tuple
 
-from bamr_v9_prod import (
-    load_hotpot_rows,
-    build_hotpot_corpus,
-    score_hotpot,
+from bamr import (
     retrieve_top_k,
     retrieve_pure_summaries,
     retrieve_greedy_knapsack_raw,
     retrieve_parent_child,
-    retrieve_bamr_v9,
+    retrieve_bamr,
+)
+from test_hotpotqa_realworld import (
+    load_hotpot_rows,
+    build_question_corpus as build_hotpot_corpus,
+    score_hotpot_retrieval as score_hotpot,
 )
 
 
@@ -63,7 +65,7 @@ def run_scale_benchmark(rows: List[Dict[str, Any]], pool_size: int, budget: int)
         ("2. Pure Summaries", retrieve_pure_summaries),
         ("3. Greedy Knapsack (Raw)", retrieve_greedy_knapsack_raw),
         ("4. Parent-Child", retrieve_parent_child),
-        ("5. BAMR v9 (Prod)", retrieve_bamr_v9),
+        ("5. BAMR (v1.0)", retrieve_bamr),
     ]
     stats = {name: {"sr": [], "fh": [], "ah": [], "tk": [], "ms": 0.0} for name, _ in algos}
 

@@ -133,7 +133,7 @@ bamr-retrieval/
 ├── data/
 │   └── hotpot_dev_50.json     # 50 validation questions from HotpotQA (distractor split)
 ├── README.md                  # Architecture, quickstart, and verified benchmarks
-└── (v1-v9 research history)   # Earlier evolutionary prototypes & logs (v3-v9)
+└── .gitignore
 ```
 
 ---

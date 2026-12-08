@@ -20,14 +20,14 @@ import json
 import time
 from typing import List, Dict, Any, Tuple
 
-# Import FROZEN BAMR v8 and all baselines untouched!
-from bamr_v8_zero_residual import (
+# Import canonical BAMR v1.0 and baselines from bamr.py
+from bamr import (
     count_tokens,
     retrieve_top_k,
     retrieve_pure_summaries,
     retrieve_greedy_knapsack_raw,
     retrieve_parent_child,
-    retrieve_bamr_v8,
+    retrieve_bamr,
 )
 
 
@@ -110,7 +110,7 @@ def run_hotpot_benchmark(rows: List[Dict[str, Any]], budget: int):
         ("2. Pure Summaries", retrieve_pure_summaries),
         ("3. Greedy Knapsack (Raw)", retrieve_greedy_knapsack_raw),
         ("4. Parent-Child", retrieve_parent_child),
-        ("5. BAMR v8 (Frozen)", retrieve_bamr_v8),
+        ("5. BAMR (v1.0)", retrieve_bamr),
     ]
 
     stats = {
@@ -185,7 +185,7 @@ def inspect_real_cases(rows: List[Dict[str, Any]], budget: int = 250):
         tk_top, it_top = retrieve_top_k(q, corpus, budget)
         sr_top, _, ans_top = score_hotpot_retrieval(it_top, gold_supports, ans)
 
-        tk_bamr, it_bamr = retrieve_bamr_v8(q, corpus, budget)
+        tk_bamr, it_bamr = retrieve_bamr(q, corpus, budget)
         sr_bamr, _, ans_bamr = score_hotpot_retrieval(it_bamr, gold_supports, ans)
 
         if sr_bamr > sr_top:
