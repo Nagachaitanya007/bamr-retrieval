@@ -9,9 +9,11 @@ Evaluates the standalone `bamr.py` module against 4 reference baselines
 """
 
 import os
+import sys
 from typing import List, Dict, Any, Tuple
 from bamr import (
     count_tokens,
+    prepare_corpus,
     retrieve_top_k,
     retrieve_pure_summaries,
     retrieve_greedy_knapsack_raw,
@@ -137,16 +139,23 @@ def evaluate_retrieved_evidence(items: List[Dict], test_case: Dict) -> Tuple[flo
     return recall, rumor_trapped
 
 
-def run_structured_suites():
+def strip_summaries(corpus: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [{"id": d["id"], "raw_text": d["raw_text"]} for d in corpus]
+
+
+def run_structured_suites(raw_only: bool = False):
     suites = [
         ("FinTech Alpha (7 Queries, 40 Docs)", build_fintech_corpus(), FINTECH_TESTS, 220),
         ("FinTech Alpha Tight (7 Queries, 40 Docs)", build_fintech_corpus(), FINTECH_TESTS, 160),
         ("Project Helios Out-of-Domain (3 Queries, 25 Docs)", build_engineering_corpus(), ENGINEERING_TESTS, 160),
         ("Adversarial Flaw Probes (3 Queries, 18 Docs)", build_adversarial_corpus(), ADVERSARIAL_TESTS, 150),
     ]
+    tag = " [RAW-ONLY Auto-Digest]" if raw_only else ""
     for sname, corpus, tests, budget in suites:
+        if raw_only:
+            corpus = prepare_corpus(strip_summaries(corpus))
         print("\n" + "=" * 92)
-        print(f"SUITE: {sname} | Budget B = {budget}")
+        print(f"SUITE: {sname}{tag} | Budget B = {budget}")
         print("=" * 92)
         print(f"{'Algorithm':<26} | {'Mean Evidence Recall':<22} | {'Avg Tokens Used':<18} | {'Traps':<6}")
         print("-" * 92)
@@ -164,13 +173,16 @@ def run_structured_suites():
             print(f"{name:<26} | {mr:>6.1f}%                | {at:>5.1f} / {budget} ({at/budget*100:4.1f}%) | {traps:>2}")
 
 
-def run_hotpot_suite(rows, pool_size: int, budget: int):
+def run_hotpot_suite(rows, pool_size: int, budget: int, raw_only: bool = False):
     stats = {name: {"sr": [], "fh": [], "ah": [], "tk": []} for name, _ in ALGOS}
     for i, row in enumerate(rows):
         if pool_size <= 10:
             corpus, gold = build_hotpot_corpus(row)
         else:
             corpus, gold = build_scaled_corpus(rows, i, pool_size=pool_size)
+
+        if raw_only:
+            corpus = prepare_corpus(strip_summaries(corpus))
 
         for name, fn in ALGOS:
             tk, items = fn(row["question"], corpus, budget)
@@ -181,8 +193,9 @@ def run_hotpot_suite(rows, pool_size: int, budget: int):
             stats[name]["tk"].append(tk)
 
     n = len(rows)
+    tag = " [RAW-ONLY Auto-Digest]" if raw_only else ""
     print("\n" + "=" * 92)
-    print(f"HOTPOTQA ({n} Queries x {pool_size} Wikipedia Docs/Query) | Budget B = {budget}")
+    print(f"HOTPOTQA ({n} Queries x {pool_size} Wikipedia Docs/Query){tag} | Budget B = {budget}")
     print("=" * 92)
     print(f"{'Algorithm':<26} | {'Support Recall':<14} | {'All-Facts Hit':<13} | {'Ans Present':<11} | {'Avg Tokens':<18}")
     print("-" * 92)
@@ -196,13 +209,14 @@ def run_hotpot_suite(rows, pool_size: int, budget: int):
 
 
 if __name__ == "__main__":
-    run_structured_suites()
+    raw_only = "--raw-only" in sys.argv
+    run_structured_suites(raw_only=raw_only)
     hotpot_path = os.path.join(os.path.dirname(__file__), "data", "hotpot_dev_50.json")
     if os.path.exists(hotpot_path):
         rows = load_hotpot_rows(hotpot_path)
-        run_hotpot_suite(rows, pool_size=10, budget=250)
-        run_hotpot_suite(rows, pool_size=10, budget=400)
-        run_hotpot_suite(rows, pool_size=50, budget=250)
-        run_hotpot_suite(rows, pool_size=50, budget=400)
+        run_hotpot_suite(rows, pool_size=10, budget=250, raw_only=raw_only)
+        run_hotpot_suite(rows, pool_size=10, budget=400, raw_only=raw_only)
+        run_hotpot_suite(rows, pool_size=50, budget=250, raw_only=raw_only)
+        run_hotpot_suite(rows, pool_size=50, budget=400, raw_only=raw_only)
     else:
         print(f"\nNote: {hotpot_path} not found; skipped HotpotQA suites.")

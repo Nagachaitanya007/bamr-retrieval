@@ -12,7 +12,7 @@
 
 Most retrieval pipelines operate in binary mode: they either pack bulky raw chunks (`Naive Top-K`, `Greedy Knapsack`, `Parent-Child`) or lose exact details in compressed summaries (`Pure Summaries`).
 
-**BAMR (`bamr.py`)** treats context construction as a **Mixed-Resolution Budgeted Verification** problem with **zero oracle labels** and **zero LLM calls during retrieval**:
+**BAMR (`bamr.py`)** treats context construction as a **Mixed-Resolution Budgeted Verification** problem with **zero oracle labels** and **zero LLM calls during retrieval** (and includes a built-in **Position-Weighted TextRank + MMR** fallback if pre-computed summaries are not supplied):
 
 1. **Multi-Entity Submodular Survey:** Spends up to ~40% of the token budget scouting compact Tier-1 digests while maximizing coverage across all query entities ($E_Q$) and sub-requirements.
 2. **Dual-Index `HiddenClue` Detection (Zero Context Cost):** Scores the full Tier-2 raw index in memory and computes:
@@ -25,7 +25,7 @@ Most retrieval pipelines operate in binary mode: they either pack bulky raw chun
 
 ## 🚀 Quickstart
 
-`bamr.py` uses **only the Python standard library** (zero third-party dependencies):
+`bamr.py` uses **only the Python standard library** (zero third-party dependencies). You can pass pre-written `summary` digests **or omit `summary` completely**—`prepare_corpus()` will automatically synthesize extractive Tier-1 digests using Position-Weighted TextRank + MMR:
 
 ```python
 from bamr import prepare_corpus, retrieve_bamr
@@ -57,6 +57,8 @@ Run the full reproducible benchmark suite (`FinTech`, `Project Helios`, `Adversa
 
 ```powershell
 python run_all_benchmarks.py
+# Or test raw-only auto-digest synthesis (zero pre-written summaries):
+python run_all_benchmarks.py --raw-only
 ```
 
 ---

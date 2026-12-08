@@ -138,15 +138,105 @@ class SoftBM25Searcher:
         return total
 
 
+def _sent_similarity(toks_a: List[str], toks_b: List[str]) -> float:
+    if not toks_a or not toks_b:
+        return 0.0
+    set_a, set_b = set(toks_a), set(toks_b)
+    inter = len(set_a & set_b)
+    if inter == 0:
+        return 0.0
+    return inter / (math.log(1.0 + len(set_a)) + math.log(1.0 + len(set_b)) + 1e-6)
+
+
+def synthesize_digest(
+    raw_text: str,
+    max_ratio: float = 0.32,
+    damping: float = 0.85,
+    mmr_lambda: float = 0.75,
+) -> str:
+    """
+    Zero-LLM extractive digest fallback using Position-Weighted TextRank + MMR:
+    Used automatically by `prepare_corpus` when a document omits `summary`.
+    """
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", raw_text.strip()) if s.strip()]
+    if len(sentences) <= 1:
+        return raw_text.strip()
+
+    raw_tok = count_tokens(raw_text)
+    budget_cap = max(32, int(raw_tok * max_ratio))
+    sent_toks = [content_tokens(s) for s in sentences]
+    m = len(sentences)
+
+    W = [[0.0] * m for _ in range(m)]
+    for i in range(m):
+        row_sum = 0.0
+        for j in range(m):
+            if i != j:
+                sim = _sent_similarity(sent_toks[i], sent_toks[j])
+                W[i][j] = sim
+                row_sum += sim
+        if row_sum > 0:
+            for j in range(m):
+                W[i][j] /= row_sum
+
+    pi = [1.0 / m] * m
+    for _ in range(12):
+        new_pi = [(1.0 - damping) / m] * m
+        for j in range(m):
+            acc = 0.0
+            for i in range(m):
+                acc += pi[i] * W[i][j]
+            new_pi[j] += damping * acc
+        pi = new_pi
+
+    max_pi = max(pi) or 1.0
+    # Positional prior preserves entity-defining lead sentences (i=0)
+    pi = [(p / max_pi) * (1.0 + 0.65 / (1.0 + i)) for i, p in enumerate(pi)]
+    max_pos_pi = max(pi) or 1.0
+    pi = [p / max_pos_pi for p in pi]
+
+    selected_indices: List[int] = []
+    used_tokens = 0
+    while len(selected_indices) < m:
+        best_idx = -1
+        best_mmr = -1e9
+        for i in range(m):
+            if i in selected_indices:
+                continue
+            s_cost = count_tokens(sentences[i])
+            if selected_indices and used_tokens + s_cost > budget_cap:
+                continue
+            max_sim = max(
+                (_sent_similarity(sent_toks[i], sent_toks[j]) for j in selected_indices),
+                default=0.0,
+            )
+            mmr_score = mmr_lambda * pi[i] - (1.0 - mmr_lambda) * max_sim
+            if mmr_score > best_mmr:
+                best_mmr = mmr_score
+                best_idx = i
+        if best_idx == -1:
+            break
+        selected_indices.append(best_idx)
+        used_tokens += count_tokens(sentences[best_idx])
+        if used_tokens >= budget_cap:
+            break
+
+    selected_indices.sort()
+    return " ".join(sentences[i] for i in selected_indices)
+
+
 def prepare_corpus(docs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
-    Normalizes an input list of dicts containing at least `id`, `summary`, and `raw_text`,
-    populating `summary_tokens` and `raw_tokens` if missing.
+    Normalizes an input list of dicts containing `id` and `raw_text` (and optional `summary`).
+    If `summary` is omitted or empty, synthesizes a Tier-1 extractive digest via
+    Position-Weighted TextRank + MMR, then populates `summary_tokens` and `raw_tokens`.
     """
     prepared = []
     for i, doc in enumerate(docs):
         item = dict(doc)
         item.setdefault("id", f"doc_{i}")
+        if not item.get("summary"):
+            item["summary"] = synthesize_digest(item["raw_text"])
         item.setdefault("summary_tokens", count_tokens(item["summary"]))
         item.setdefault("raw_tokens", count_tokens(item["raw_text"]))
         prepared.append(item)
@@ -450,6 +540,7 @@ def evaluate_clause_in_text(
 
 def retrieve_top_k(query: str, corpus: List[Dict], budget: int) -> Tuple[int, List[Dict]]:
     """Baseline 1: Top-K raw chunks ranked by SoftBM25 within token budget."""
+    corpus = prepare_corpus(corpus)
     bm25 = SoftBM25Searcher([d["raw_text"] for d in corpus])
     ranked = sorted([(i, bm25.score(query, i)) for i in range(len(corpus))], key=lambda x: x[1], reverse=True)
     tokens_used, items = 0, []
@@ -464,6 +555,7 @@ def retrieve_top_k(query: str, corpus: List[Dict], budget: int) -> Tuple[int, Li
 
 def retrieve_pure_summaries(query: str, corpus: List[Dict], budget: int) -> Tuple[int, List[Dict]]:
     """Baseline 2: Compact digests only ranked by SoftBM25 within token budget."""
+    corpus = prepare_corpus(corpus)
     bm25 = SoftBM25Searcher([d["summary"] for d in corpus])
     ranked = sorted([(i, bm25.score(query, i)) for i in range(len(corpus))], key=lambda x: x[1], reverse=True)
     tokens_used, items = 0, []
@@ -478,6 +570,7 @@ def retrieve_pure_summaries(query: str, corpus: List[Dict], budget: int) -> Tupl
 
 def retrieve_greedy_knapsack_raw(query: str, corpus: List[Dict], budget: int) -> Tuple[int, List[Dict]]:
     """Baseline 3: Greedy 0-1 Knapsack packing raw chunks by SoftBM25 / raw_tokens."""
+    corpus = prepare_corpus(corpus)
     bm25 = SoftBM25Searcher([d["raw_text"] for d in corpus])
     ranked = sorted(
         [(i, bm25.score(query, i) / max(1, corpus[i]["raw_tokens"])) for i in range(len(corpus))],
@@ -496,6 +589,7 @@ def retrieve_greedy_knapsack_raw(query: str, corpus: List[Dict], budget: int) ->
 
 def retrieve_parent_child(query: str, corpus: List[Dict], budget: int) -> Tuple[int, List[Dict]]:
     """Baseline 4: Parent-Child retrieval (rank on digests, blindly expand to raw)."""
+    corpus = prepare_corpus(corpus)
     bm25 = SoftBM25Searcher([d["summary"] for d in corpus])
     ranked = sorted([(i, bm25.score(query, i)) for i in range(len(corpus))], key=lambda x: x[1], reverse=True)
     tokens_used, items = 0, []
