@@ -18,6 +18,7 @@ Every file in this curriculum follows the same 5-part learning template:
 
 | # | Concept File | Core Math You Will Master | Where in `bamr.py` |
 | :---: | :--- | :--- | :--- |
+| **00** | [00_prerequisites_bootcamp.md](00_prerequisites_bootcamp.md) | **Start Here (Zero-to-One Bootcamp):** $\sum$, ratios, $\ln(x)$, probability, sets/logic, grids/random walks, ML habits | Foundation for all modules |
 | **01** | [01_tf_idf_and_information_theory.md](01_tf_idf_and_information_theory.md) | Term Frequency, Shannon Surprise ($-\log P(w)$), Robertson–Sparck Jones IDF | `SoftBM25Searcher.__init__` |
 | **02** | [02_okapi_bm25_and_soft_bm25.md](02_okapi_bm25_and_soft_bm25.md) | TF Saturation ($k_1$), Length Normalization ($b$), Soft Concept Bridging ($0.65$) | `SoftBM25Searcher.score` |
 | **03** | [03_knapsack_and_baselines.md](03_knapsack_and_baselines.md) | 0–1 Knapsack, Dantzig's Greedy Ratio, Baseline Equations, Short-Distractor Trap | `retrieve_top_k` .. `retrieve_parent_child` |
